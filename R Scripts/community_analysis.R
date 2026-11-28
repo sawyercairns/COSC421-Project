@@ -265,6 +265,14 @@ comm_densities <- do.call(rbind, lapply(seq_along(communities), function(i) {
   if (is.nan(mean.rating)) {
     mean.rating = 0
   }
+
+  community_app_ids <- as.character(members$name)
+
+  shared_by_all_count <- game_tags %>%
+    filter(as.character(AppID) %in% community_app_ids) %>%
+    count(Tags, name = "Community.Game.Count") %>%
+    filter(Community.Game.Count == vcount(sub_g)) %>%
+    nrow()
   
   data.frame(
     "Community" = i,
@@ -273,7 +281,7 @@ comm_densities <- do.call(rbind, lapply(seq_along(communities), function(i) {
     # The Rating is the number of positive reviews over the total number of reviews
     "Average.Rating" = mean.rating,
     "Size" = community_sizes[which(community_sizes$Community == i), ]$Game.Count,
-    "Average.Shared.Tags" = mean(E(sub_g)$Shared.Tags),
+    "Tags.Shared" = shared_by_all_count,
     check.names = FALSE
   )
 })) %>% arrange(desc(Size))
@@ -307,3 +315,65 @@ plot(comm_densities$Density, comm_densities$Average.Rating,
      ylab = "Average Rating"
 )
 
+# --------------------------------------------------
+# 7. Analysis of Games sharing tags across communities
+# --------------------------------------------------
+
+# Identify the community containing each networked game
+game_communities <- tibble(
+  AppID = as.character(V(game_net)$name),
+  Community = membership(communities)
+)
+
+# Count how many communities contain each retained tag
+tag_communities <- game_tags %>%
+  mutate(AppID = as.character(AppID)) %>%
+  inner_join(game_communities, by = "AppID") %>%
+  group_by(Tags) %>%
+  summarise(
+    Community.Count = n_distinct(Community),
+    .groups = "drop"
+  )
+
+# Measure how broadly each game's tags occur across communities
+game_tag_mix <- game_tags %>%
+  mutate(AppID = as.character(AppID)) %>%
+  inner_join(game_communities, by = "AppID") %>%
+  inner_join(tag_communities, by = "Tags") %>%
+  group_by(AppID, Community) %>%
+  summarise(
+    Retained.Tag.Count = n(),
+    Cross.Community.Tag.Count = sum(Community.Count > 1),
+    Cross.Community.Tag.Ratio =
+      Cross.Community.Tag.Count / Retained.Tag.Count,
+    .groups = "drop"
+  )
+
+# Add performance information for each game
+game_tag_performance <- game_tag_mix %>%
+  inner_join(
+    games %>%
+      mutate(
+        AppID = as.character(AppID),
+        Rating = Positive / (Positive + Negative)
+      ) %>%
+      select(AppID, Peak.CCU, Rating),
+    by = "AppID"
+  ) %>%
+  mutate(Rating = ifelse(is.nan(Rating), 0, Rating))
+
+plot.new()
+plot(
+  game_tag_performance$Peak.CCU, game_tag_performance$Cross.Community.Tag.Ratio,
+  xlab = "Peak CCU",
+  ylab = "Ratio of Tags Shared Between Communities",
+  main = "Community Shared Tag Ratio vs. Peak CCU"
+)
+
+plot.new()
+plot(
+  game_tag_performance$Rating, game_tag_performance$Cross.Community.Tag.Ratio,
+  xlab = "Game Rating",
+  ylab = "Ratio of Tags Shared Between Communities",
+  main = "Community Shared Tag Ratio vs. Game Rating"
+)

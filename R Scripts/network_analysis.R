@@ -687,3 +687,111 @@ plot(
     "Louvain Communities"
   )
 )
+
+# --------------------------------------------------
+# 11. Analysis of Games sharing tags across connected components
+# --------------------------------------------------
+
+# Identify the component containing each networked game
+game_components <- tibble(
+  AppID = as.character(V(game_net)$name),
+  Component = components_result$membership
+)
+
+# Count how many components contain each retained tag
+tag_components <- game_tags %>%
+  mutate(AppID = as.character(AppID)) %>%
+  inner_join(game_components, by = "AppID") %>%
+  group_by(Tags) %>%
+  summarise(
+    Component.Count = n_distinct(Component),
+    .groups = "drop"
+  )
+
+# Measure how broadly each game's tags occur across components
+game_tag_mix <- game_tags %>%
+  mutate(AppID = as.character(AppID)) %>%
+  inner_join(game_components, by = "AppID") %>%
+  inner_join(tag_components, by = "Tags") %>%
+  group_by(AppID, Component) %>%
+  summarise(
+    Retained.Tag.Count = n(),
+    Cross.Component.Tag.Count = sum(Component.Count > 1),
+    Cross.Component.Tag.Ratio =
+      Cross.Component.Tag.Count / Retained.Tag.Count,
+    .groups = "drop"
+  ) %>%
+  mutate(
+    Tag.Scope = ifelse(
+      Cross.Component.Tag.Count > 0,
+      "Cross-component",
+      "Concentrated"
+    )
+  )
+
+# Add performance information for each game
+game_tag_performance <- game_tag_mix %>%
+  inner_join(
+    games %>%
+      mutate(
+        AppID = as.character(AppID),
+        Rating = Positive / (Positive + Negative)
+      ) %>%
+      select(AppID, Peak.CCU, Rating),
+    by = "AppID"
+  ) %>%
+  mutate(Rating = ifelse(is.nan(Rating), 0, Rating))
+
+cat("\nCross-component tag mix by game:\n")
+print(
+  game_tag_performance %>%
+    count(Tag.Scope)
+)
+
+cat("\nAverage performance by tag scope:\n")
+print(
+  game_tag_performance %>%
+    group_by(Tag.Scope) %>%
+    summarise(
+      Games = n(),
+      Average.Peak.CCU = mean(Peak.CCU, na.rm = TRUE),
+      Average.Rating = mean(Rating, na.rm = TRUE),
+      Average.Cross.Component.Tag.Ratio =
+        mean(Cross.Component.Tag.Ratio, na.rm = TRUE),
+      .groups = "drop"
+    )
+)
+
+plot.new()
+boxplot(
+  Peak.CCU ~ Tag.Scope,
+  data = game_tag_performance,
+  main = "Peak CCU by Component Tag Mix",
+  xlab = "Tag Scope",
+  ylab = "Peak Concurrent Users"
+)
+
+plot.new()
+boxplot(
+  Rating ~ Tag.Scope,
+  data = game_tag_performance,
+  main = "Rating by Component Tag Mix",
+  xlab = "Tag Scope",
+  ylab = "Game Rating (Positive Review Ratio)"
+)
+
+plot.new()
+plot(
+  game_tag_performance$Peak.CCU, game_tag_performance$Cross.Component.Tag.Ratio,
+  xlab = "Peak CCU",
+  ylab = "Ratio of Tags Shared Between Components",
+  main = "Shared Tag Ratio vs Peak CCU"
+)
+
+plot.new()
+plot(
+  game_tag_performance$Rating, game_tag_performance$Cross.Component.Tag.Ratio,
+  xlab = "Game Rating",
+  ylab = "Ratio of Tags Shared Between Components",
+  main = "Shared Tag Ratio vs Game Rating"
+)
