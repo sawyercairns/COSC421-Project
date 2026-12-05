@@ -806,7 +806,7 @@ boxplot(
   data = game_tag_performance,
   main = "Peak CCU by Component Tag Mix",
   xlab = "Tag Scope",
-  ylab = "Peak Concurrent Users"
+  ylab = "Log(x+1) of Peak Concurrent Users"
 )
 
 plot.new()
@@ -818,37 +818,6 @@ boxplot(
   ylab = "Game Rating (Positive Review Ratio)"
 )
 
-plot.new()
-plot(
-  game_tag_performance$Components.Shared.Tags.With, log1p(game_tag_performance$Peak.CCU),
-  xlab = "No. of Components",
-  ylab = "Peak CCU",
-  main = "No. of Components a Game Shares Tags With vs. Peak CCU"
-)
-
-plot.new()
-plot(
-  game_tag_performance$Components.Shared.Tags.With, game_tag_performance$Rating,
-  xlab = "No. of Components",
-  ylab = "Game Rating",
-  main = "No. of Components a Game Shares Tags With vs. Game Rating"
-)
-
-plot.new()
-plot(
-  game_tag_performance$Cross.Component.Tag.Ratio, log1p(game_tag_performance$Peak.CCU),
-  xlab = "Ratio of Tags Shared Between Components",
-  ylab = "Peak CCU",
-  main = "Shared Tag Ratio vs Peak CCU"
-)
-
-plot.new()
-plot(
-  game_tag_performance$Cross.Component.Tag.Ratio, game_tag_performance$Rating,
-  xlab = "Ratio of Tags Shared Between Components",
-  ylab = "Game Rating",
-  main = "Shared Tag Ratio vs Game Rating"
-)
 
 peak_ccu_model_ratio <- lm(
   log1p(Peak.CCU) ~ Cross.Component.Tag.Ratio,
@@ -881,3 +850,40 @@ print(summary(peak_ccu_model))
 
 cat("\nRating model (shared tags):\n")
 print(summary(rating_model))
+
+plot.new()
+plot(
+  game_tag_performance$Components.Shared.Tags.With, log1p(game_tag_performance$Peak.CCU),
+  xlab = "No. of Components",
+  ylab = "Peak CCU",
+  main = "No. of Components a Game Shares Tags With vs. Peak CCU"
+)
+abline(peak_ccu_model, col = "red")
+
+plot.new()
+plot(
+  game_tag_performance$Components.Shared.Tags.With, game_tag_performance$Rating,
+  xlab = "No. of Components",
+  ylab = "Game Rating",
+  main = "No. of Components a Game Shares Tags With vs. Game Rating"
+)
+abline(rating_model, col = "red")
+
+plot.new()
+plot(
+  game_tag_performance$Cross.Component.Tag.Ratio, log1p(game_tag_performance$Peak.CCU),
+  xlab = "Ratio of Tags Shared Between Components",
+  ylab = "Peak CCU",
+  main = "Shared Tag Ratio vs Peak CCU"
+)
+abline(peak_ccu_model_ratio, col = "red")
+
+plot.new()
+plot(
+  game_tag_performance$Cross.Component.Tag.Ratio, game_tag_performance$Rating,
+  xlab = "Ratio of Tags Shared Between Components",
+  ylab = "Game Rating",
+  main = "Shared Tag Ratio vs Game Rating"
+)
+abline(rating_model_ratio, col = "red")
+

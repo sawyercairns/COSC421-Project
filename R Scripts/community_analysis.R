@@ -301,12 +301,29 @@ print(head(arrange(comm_densities, desc(Average.Peak.CCU)), 10))
 # Show Top 10 Communities by Avg. Rating
 print(head(arrange(comm_densities, desc(Average.Rating)), 10))
 
-plot.new()
-plot(comm_densities$Density, comm_densities$Average.Peak.CCU,
-     main = "Community Density vs Average Peak CCU",
-     xlab = "Community Density",
-     ylab = "Average Peak CCU"
+density_peak_ccu_model <- lm(
+  log1p(Average.Peak.CCU) ~ Density,
+  data = comm_densities
 )
+
+density_rating_model <- lm(
+  Average.Rating ~ Density,
+  data = comm_densities
+)
+
+cat("\nCommunity Density model (Peak CCU):\n")
+print(summary(density_peak_ccu_model))
+
+cat("\nCommunity Density model (Rating):\n")
+print(summary(density_rating_model))
+
+plot.new()
+plot(comm_densities$Density, log1p(comm_densities$Average.Peak.CCU),
+     main = "Community Density vs Ln(x+1) Average Peak CCU",
+     xlab = "Community Density",
+     ylab = "Ln(x+1) Average Peak CCU"
+)
+abline(density_peak_ccu_model, col = "blue")
 
 plot.new()
 plot(comm_densities$Density, comm_densities$Average.Rating,
@@ -314,14 +331,7 @@ plot(comm_densities$Density, comm_densities$Average.Rating,
      xlab = "Community Density",
      ylab = "Average Rating"
 )
-
-#Removing the outlier
-plot.new()
-plot(comm_densities[-32, ]$Density, comm_densities[-32, ]$Average.Peak.CCU,
-     main = "Community Density vs Average Peak CCU",
-     xlab = "Community Density",
-     ylab = "Average Peak CCU"
-)
+abline(density_rating_model, col = "blue")
 
 # --------------------------------------------------
 # 7. Analysis of Games sharing tags across communities
@@ -399,37 +409,6 @@ game_tag_performance <- game_tag_mix %>%
   ) %>%
   mutate(Rating = ifelse(is.nan(Rating), 0, Rating))
 
-plot.new()
-plot(
-  game_tag_performance$Communities.Shared.Tags.With, log1p(game_tag_performance$Peak.CCU),
-  xlab = "Number of Communities Sharing Tags",
-  ylab = "Peak CCU",
-  main = "Community Shared Tag Count vs. Peak CCU"
-)
-
-plot.new()
-plot(
-  game_tag_performance$Communities.Shared.Tags.With, game_tag_performance$Rating,
-  xlab = "Number of Communities Sharing Tags",
-  ylab = "Game Rating",
-  main = "Community Shared Tag Count vs. Game Rating"
-)
-
-plot.new()
-plot(
-  game_tag_performance$Cross.Community.Tag.Ratio, log1p(game_tag_performance$Peak.CCU),
-  xlab = "Ratio of Tags Shared Between Communities",
-  ylab = "Peak CCU",
-  main = "Community Shared Tag Ratio vs. Peak CCU"
-)
-
-plot.new()
-plot(
-  game_tag_performance$Cross.Community.Tag.Ratio, game_tag_performance$Rating,
-  xlab = "Ratio of Tags Shared Between Communities",
-  ylab = "Game Rating",
-  main = "Community Shared Tag Ratio vs. Game Rating"
-)
 
 community_peak_ccu_model_ratio <- lm(
   log1p(Peak.CCU) ~ Cross.Community.Tag.Ratio,
@@ -462,3 +441,39 @@ print(summary(community_peak_ccu_model))
 
 cat("\nRating model (shared tags):\n")
 print(summary(community_rating_model))
+
+plot.new()
+plot(
+  game_tag_performance$Communities.Shared.Tags.With, log1p(game_tag_performance$Peak.CCU),
+  xlab = "Number of Communities Sharing Tags",
+  ylab = "Ln(x+1) Peak CCU",
+  main = "Community Shared Tag Count vs. Ln(x+1) Peak CCU"
+)
+abline(community_peak_ccu_model, col = "blue")
+
+plot.new()
+plot(
+  game_tag_performance$Communities.Shared.Tags.With, game_tag_performance$Rating,
+  xlab = "Number of Communities Sharing Tags",
+  ylab = "Game Rating",
+  main = "Community Shared Tag Count vs. Game Rating"
+)
+abline(community_rating_model, col = "blue")
+
+plot.new()
+plot(
+  game_tag_performance$Cross.Community.Tag.Ratio, log1p(game_tag_performance$Peak.CCU),
+  xlab = "Ratio of Tags Shared Between Communities",
+  ylab = "Ln(x+1) Peak CCU",
+  main = "Community Shared Tag Ratio vs. Ln(x+1) Peak CCU"
+)
+abline(community_peak_ccu_model_ratio, col = "blue")
+
+plot.new()
+plot(
+  game_tag_performance$Cross.Community.Tag.Ratio, game_tag_performance$Rating,
+  xlab = "Ratio of Tags Shared Between Communities",
+  ylab = "Game Rating",
+  main = "Community Shared Tag Ratio vs. Game Rating"
+)
+abline(community_rating_model_ratio, col = "blue")
