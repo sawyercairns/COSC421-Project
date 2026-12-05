@@ -708,6 +708,28 @@ tag_components <- game_tags %>%
     .groups = "drop"
   )
 
+# Record which components contain each retained tag
+tag_component_membership <- game_tags %>%
+  mutate(AppID = as.character(AppID)) %>%
+  inner_join(game_components, by = "AppID") %>%
+  distinct(Tags, Component)
+
+# Count other components that contain tags used by each game
+game_shared_components <- game_tags %>%
+  mutate(AppID = as.character(AppID)) %>%
+  inner_join(game_components, by = "AppID") %>%
+  inner_join(
+    tag_component_membership,
+    by = "Tags",
+    suffix = c(".Game", ".Tag")
+  ) %>%
+  filter(Component.Tag != Component.Game) %>%
+  group_by(AppID) %>%
+  summarise(
+    Components.Shared.Tags.With = n_distinct(Component.Tag),
+    .groups = "drop"
+  )
+
 # Measure how broadly each game's tags occur across components
 game_tag_mix <- game_tags %>%
   mutate(AppID = as.character(AppID)) %>%
@@ -729,6 +751,14 @@ game_tag_mix <- game_tags %>%
     )
   )
 
+# Keep games with no cross-component tag matches and record them as zero
+game_tag_mix <- game_tag_mix %>%
+  left_join(game_shared_components, by = "AppID") %>%
+  mutate(
+    Components.Shared.Tags.With =
+      coalesce(Components.Shared.Tags.With, 0L)
+  )
+
 # Add performance information for each game
 game_tag_performance <- game_tag_mix %>%
   inner_join(
@@ -741,6 +771,14 @@ game_tag_performance <- game_tag_mix %>%
     by = "AppID"
   ) %>%
   mutate(Rating = ifelse(is.nan(Rating), 0, Rating))
+
+cat("\nComponents sharing tags with each game:\n")
+print(
+  game_tag_performance %>%
+    select(AppID, Components.Shared.Tags.With) %>%
+    arrange(desc(Components.Shared.Tags.With)) %>%
+    head(10)
+)
 
 cat("\nCross-component tag mix by game:\n")
 print(
@@ -764,7 +802,7 @@ print(
 
 plot.new()
 boxplot(
-  Peak.CCU ~ Tag.Scope,
+  log1p(Peak.CCU) ~ Tag.Scope,
   data = game_tag_performance,
   main = "Peak CCU by Component Tag Mix",
   xlab = "Tag Scope",
@@ -782,16 +820,64 @@ boxplot(
 
 plot.new()
 plot(
-  game_tag_performance$Peak.CCU, game_tag_performance$Cross.Component.Tag.Ratio,
-  xlab = "Peak CCU",
-  ylab = "Ratio of Tags Shared Between Components",
+  game_tag_performance$Components.Shared.Tags.With, log1p(game_tag_performance$Peak.CCU),
+  xlab = "No. of Components",
+  ylab = "Peak CCU",
+  main = "No. of Components a Game Shares Tags With vs. Peak CCU"
+)
+
+plot.new()
+plot(
+  game_tag_performance$Components.Shared.Tags.With, game_tag_performance$Rating,
+  xlab = "No. of Components",
+  ylab = "Game Rating",
+  main = "No. of Components a Game Shares Tags With vs. Game Rating"
+)
+
+plot.new()
+plot(
+  game_tag_performance$Cross.Component.Tag.Ratio, log1p(game_tag_performance$Peak.CCU),
+  xlab = "Ratio of Tags Shared Between Components",
+  ylab = "Peak CCU",
   main = "Shared Tag Ratio vs Peak CCU"
 )
 
 plot.new()
 plot(
-  game_tag_performance$Rating, game_tag_performance$Cross.Component.Tag.Ratio,
-  xlab = "Game Rating",
-  ylab = "Ratio of Tags Shared Between Components",
+  game_tag_performance$Cross.Component.Tag.Ratio, game_tag_performance$Rating,
+  xlab = "Ratio of Tags Shared Between Components",
+  ylab = "Game Rating",
   main = "Shared Tag Ratio vs Game Rating"
 )
+
+peak_ccu_model_ratio <- lm(
+  log1p(Peak.CCU) ~ Cross.Component.Tag.Ratio,
+  data = game_tag_performance
+)
+
+rating_model_ratio <- lm(
+  Rating ~ Cross.Component.Tag.Ratio,
+  data = game_tag_performance
+)
+
+cat("\nPeak CCU model (ratio):\n")
+print(summary(peak_ccu_model_ratio))
+
+cat("\nRating model (ratio):\n")
+print(summary(rating_model_ratio))
+
+peak_ccu_model <- lm(
+  log1p(Peak.CCU) ~ Components.Shared.Tags.With,
+  data = game_tag_performance
+)
+
+rating_model <- lm(
+  Rating ~ Components.Shared.Tags.With,
+  data = game_tag_performance
+)
+
+cat("\nPeak CCU model (shared tags):\n")
+print(summary(peak_ccu_model))
+
+cat("\nRating model (shared tags):\n")
+print(summary(rating_model))

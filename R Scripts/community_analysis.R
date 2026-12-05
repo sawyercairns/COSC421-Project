@@ -315,6 +315,14 @@ plot(comm_densities$Density, comm_densities$Average.Rating,
      ylab = "Average Rating"
 )
 
+#Removing the outlier
+plot.new()
+plot(comm_densities[-32, ]$Density, comm_densities[-32, ]$Average.Peak.CCU,
+     main = "Community Density vs Average Peak CCU",
+     xlab = "Community Density",
+     ylab = "Average Peak CCU"
+)
+
 # --------------------------------------------------
 # 7. Analysis of Games sharing tags across communities
 # --------------------------------------------------
@@ -349,6 +357,35 @@ game_tag_mix <- game_tags %>%
     .groups = "drop"
   )
 
+# Identify Which tags belong to which communities
+tag_community_membership <- game_tags %>%
+  mutate(AppID = as.character(AppID)) %>%
+  inner_join(game_communities, by = "AppID") %>%
+  distinct(Tags, Community)
+
+# Calculate the number of communities each game shares tags with
+game_community_shares <- game_tags %>%
+  mutate(AppID = as.character(AppID)) %>%
+  inner_join(game_communities, by = "AppID") %>%
+  inner_join(
+    tag_community_membership,
+    by = "Tags",
+    suffix = c(".Game", ".Tag")
+  ) %>%
+  filter(Community.Tag != Community.Game) %>%
+  group_by(AppID) %>%
+  summarise(
+    Communities.Shared.Tags.With = n_distinct(Community.Tag),
+    .groups = "drop"
+  )
+
+game_tag_mix <- game_tag_mix %>%
+  left_join(game_community_shares, by = "AppID") %>%
+  mutate(
+    Communities.Shared.Tags.With =
+      coalesce(Communities.Shared.Tags.With, 0L)
+  )
+
 # Add performance information for each game
 game_tag_performance <- game_tag_mix %>%
   inner_join(
@@ -364,16 +401,64 @@ game_tag_performance <- game_tag_mix %>%
 
 plot.new()
 plot(
-  game_tag_performance$Peak.CCU, game_tag_performance$Cross.Community.Tag.Ratio,
-  xlab = "Peak CCU",
-  ylab = "Ratio of Tags Shared Between Communities",
+  game_tag_performance$Communities.Shared.Tags.With, log1p(game_tag_performance$Peak.CCU),
+  xlab = "Number of Communities Sharing Tags",
+  ylab = "Peak CCU",
+  main = "Community Shared Tag Count vs. Peak CCU"
+)
+
+plot.new()
+plot(
+  game_tag_performance$Communities.Shared.Tags.With, game_tag_performance$Rating,
+  xlab = "Number of Communities Sharing Tags",
+  ylab = "Game Rating",
+  main = "Community Shared Tag Count vs. Game Rating"
+)
+
+plot.new()
+plot(
+  game_tag_performance$Cross.Community.Tag.Ratio, log1p(game_tag_performance$Peak.CCU),
+  xlab = "Ratio of Tags Shared Between Communities",
+  ylab = "Peak CCU",
   main = "Community Shared Tag Ratio vs. Peak CCU"
 )
 
 plot.new()
 plot(
-  game_tag_performance$Rating, game_tag_performance$Cross.Community.Tag.Ratio,
-  xlab = "Game Rating",
-  ylab = "Ratio of Tags Shared Between Communities",
+  game_tag_performance$Cross.Community.Tag.Ratio, game_tag_performance$Rating,
+  xlab = "Ratio of Tags Shared Between Communities",
+  ylab = "Game Rating",
   main = "Community Shared Tag Ratio vs. Game Rating"
 )
+
+community_peak_ccu_model_ratio <- lm(
+  log1p(Peak.CCU) ~ Cross.Community.Tag.Ratio,
+  data = game_tag_performance
+)
+
+community_rating_model_ratio <- lm(
+  Rating ~ Cross.Community.Tag.Ratio,
+  data = game_tag_performance
+)
+
+cat("\nPeak CCU model (ratio):\n")
+print(summary(community_peak_ccu_model_ratio))
+
+cat("\nRating model (ratio):\n")
+print(summary(community_rating_model_ratio))
+
+community_peak_ccu_model <- lm(
+  log1p(Peak.CCU) ~ Communities.Shared.Tags.With,
+  data = game_tag_performance
+)
+
+community_rating_model <- lm(
+  Rating ~ Communities.Shared.Tags.With,
+  data = game_tag_performance
+)
+
+cat("\nPeak CCU model (shared tags):\n")
+print(summary(community_peak_ccu_model))
+
+cat("\nRating model (shared tags):\n")
+print(summary(community_rating_model))
