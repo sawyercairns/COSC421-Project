@@ -7,4 +7,6 @@ This github repo contains all code associated with our COSC 421 project. Organiz
 2. **R Scripts/exploartory_analysis.R**: performs basic data analytics, useful for building intuition on the dataset before performing network analysis.
 3. **Remaining R scripts**: centrality analysis contains analysis of centrality metrics, community analysis performs community detection and calcualtes relevant statistics, network analysis performs more basic and explroatory network construction and analysis.
 
+**NOTE:** Folder Unprocessed_data_copy contains the raw data, exactly as it comes from kaggle, compessed as a .7z file
+
 If running any R files in the R Scripts folder, make sure the R Scripts folder is set as your working directory
